@@ -10,16 +10,14 @@ ETL на Python, Airflow и PostgreSQL с разделением на тесто
 
 Пайплайн:
 
-1. **Extract** чтение таблиц `src.customers`, `src.products`, `src.orders`, `src.order_items`
+1. **Extract** чтение таблиц `src.customers`, `src.products`, `src.orders`, `src.order_items`, `src.payments`
 2. **Transform** объединение таблиц, расчёт метрик заказов
-3. **Load** загрузка в `dwh.dim_customers`, `dwh.dim_products`, `dwh.fact_orders`
+3. **Load** загрузка в `dwh.dim_customers`, `dwh.dim_products`, `dwh.fact_orders` (для теста используется схема `dwh_test`)
 
 ### 2. Подготовка окружения 
 
 1. Установить **PostgreSQL** и создать БД, пользователя и пароль.
-2. Установить **Airflow** (через `pip` или `docker-compose`) и настроить:
-   - Airflow Connection для тестовой среды, например `postgres_test`.
-   - Airflow Connection для продуктивной среды, например `postgres_prod`.
+2. Установить **Airflow** (через `pip` или `docker-compose`).
 3. Клонировать репозиторий и установить зависимости:
 
 ```bash
@@ -40,15 +38,28 @@ cp config/.env.test.example config/.env.test
 cp config/.env.prod.example config/.env.prod
 ```
 
-(Заполнить строки подключения к PostgreSQL и другие переменные)
-
 ### 3. Запуск ETL в Airflow
 
 1. Содержимое папки `dags/` поместить в директорию `dags` экземпляра Airflow
-2. Проверить Airflow Connections `postgres_test` и `postgres_prod`
+2. Проверить, что заданы переменные окружения через `.env` файлы (`DATABASE_URL`, `SRC_SCHEMA`, `DWH_SCHEMA`)
+
+(Важно!) Airflow должен видеть пакет `etl_project`, проще всего запускать Airflow из корня репозитория с `PYTHONPATH` на корень проекта:
+
+```bash
+export PYTHONPATH=/path/to/repo
+airflow standalone
+```
+
+Либо скопировать `etl_project/` рядом с DAGом
 3. В Airflow Web UI:
    - Для тест среды запустить DAG `etl_daily` с переменной или переменной окружения `ENV=test`
    - Для прод среды укажите `ENV=prod`
+
+При ручном запуске DAG можно передать конфиг запуска:
+
+```json
+{"env": "test"}
+```
 
 DAG вызывает функции из `etl_project.etl_pipeline`, которые используют настройки из `etl_project.config`
 
@@ -67,9 +78,16 @@ python -m etl_project.etl_pipeline --env prod
 pytest
 ```
 
-### 6. Git-процесс
+### 6. Проверка результата
+
+```sql
+SELECT COUNT(*) FROM dwh_test.fact_orders;
+SELECT COUNT(*) FROM dwh.fact_orders;
+```
+
+### 7. Git-процесс
 
 - Разработка и тестирование ведутся в ветке `test`
 - После завершения работы и прохождения тестов открывается PR из `test` в `master`
-- После ревью и merge код из `master` используется для запуска ETL в продуктивной среде
+- После ревью и merge код из `master` используется для запуска ETL в прод среде
 

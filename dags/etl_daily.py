@@ -16,7 +16,11 @@ default_args = {
 
 
 def _run_etl_for_env(**context) -> None:
-    env = context["dag_run"].conf.get("env") or context["params"].get("env") or "test"
+    dag_run = context.get("dag_run")
+    dag_run_conf = getattr(dag_run, "conf", None) if dag_run else None
+    params = context.get("params") or {}
+
+    env = (dag_run_conf or {}).get("env") or params.get("env") or "test"
     run_etl_once(env=env)
 
 
@@ -26,11 +30,11 @@ with DAG(
     schedule_interval=timedelta(days=1),
     start_date=datetime(2024, 1, 1),
     catchup=False,
+    params={"env": "test"},
     tags=["etl", "demo"],
 ) as dag:
     run_etl_task = PythonOperator(
         task_id="run_etl",
         python_callable=_run_etl_for_env,
-        provide_context=True,
     )
 
